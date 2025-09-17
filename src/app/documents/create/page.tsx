@@ -25,10 +25,25 @@ import { ArrowLeft, FileText, Plus } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 
+// Helper function untuk mendapatkan label yang user-friendly
+const getFieldLabel = (fieldName: string) => {
+  const fieldLabels: Record<string, string> = {
+    'kepada': 'Kepada',
+    'tempat_tujuan': 'Tempat Tujuan',
+    'nama_prodi': 'Nama Program Studi',
+    'nama_ttd': 'Nama Penandatangan',
+    'tanggal_hijriyah': 'Tanggal Hijriyah',
+    'tanggal_masehi': 'Tanggal Masehi',
+    'tableData': 'Data Mahasiswa',
+  };
+
+  return fieldLabels[fieldName] || fieldName.replace('_', ' ').toUpperCase();
+};
+
 const createDocumentSchema = z.object({
-  nama_mahasiswa: z.string().min(1, "Nama mahasiswa wajib diisi"),
-  nim: z.string().min(1, "NIM wajib diisi"),
-  judul: z.string().min(1, "Judul dokumen wajib diisi"),
+  nama_mahasiswa: z.string().optional(),
+  nim: z.string().optional(),
+  judul: z.string().optional(),
   type: z.string().min(1, "Jenis dokumen wajib dipilih"),
   prodi: z.string().min(1, "Program studi wajib dipilih"),
 });
@@ -63,16 +78,44 @@ export default function CreateDocumentPage() {
   useEffect(() => {
     if (watchedType && watchedProdi) {
       const config = documentConfigs.find(c => c.type === watchedType && c.prodi === watchedProdi);
+      console.log('🔍 Looking for config:', { watchedType, watchedProdi });
+      console.log('📋 Available configs:', documentConfigs);
+      console.log('✅ Selected config:', config);
+
       setSelectedConfig(config || null);
-      if (config) {
+      if (config && config.fields && Array.isArray(config.fields)) {
+        console.log('📝 Config fields:', config.fields);
         // Initialize dynamic fields based on document config
         const initialFields: Record<string, any> = {};
         config.fields.forEach(field => {
           if (field.default_value) {
             initialFields[field.field_name] = field.default_value;
+          } else if (field.field_name === 'tableData') {
+            // Initialize tableData with one empty entry for informatika KKP
+            if (watchedProdi === 'informatika' && watchedType === 'kkp') {
+              initialFields[field.field_name] = [{ nama_mahasiswa: '', nim: '' }];
+            } else {
+              initialFields[field.field_name] = [];
+            }
           }
         });
+        console.log('🚀 Initial fields set:', initialFields);
         setDynamicFields(initialFields);
+      } else {
+        console.log('❌ No config or fields found');
+        // Reset dynamic fields if no config or fields
+        // BUT initialize tableData for informatika KKP fallback
+        if (watchedProdi === 'informatika' && watchedType === 'kkp') {
+          setDynamicFields({
+            tableData: [{ nama_mahasiswa: '', nim: '' }],
+            kepada: '',
+            tempat_tujuan: '',
+            nama_prodi: 'Informatika',
+            nama_ttd: ''
+          });
+        } else {
+          setDynamicFields({});
+        }
       }
     }
   }, [watchedType, watchedProdi, documentConfigs]);
@@ -81,6 +124,7 @@ export default function CreateDocumentPage() {
     try {
       const response = await managementApi.listDocumentConfigs();
       if (response.success && response.data) {
+        console.log('✅ Document configs loaded:', response.data);
         setDocumentConfigs(response.data);
       }
     } catch (error) {
@@ -98,21 +142,100 @@ export default function CreateDocumentPage() {
     try {
       setLoading(true);
 
-      const requestData: CreateDocumentRequest = {
-        nama_mahasiswa: data.nama_mahasiswa,
-        nim: data.nim,
-        judul: data.judul,
-        _metadata: {
-          template_path: selectedConfig.template_path,
-        },
-        ...dynamicFields, // Include additional fields
-      };
+      let requestData: CreateDocumentRequest;
+
+      // Special handling for informatika KKP - data comes from tableData
+      if (data.prodi === 'informatika' && data.type === 'kkp') {
+        // For informatika KKP, nama_mahasiswa and nim come from tableData
+        const tableData = dynamicFields['tableData'] || [];
+        if (!tableData.length || !tableData[0]?.nama_mahasiswa || !tableData[0]?.nim) {
+          toast.error('Data mahasiswa dalam tabel wajib diisi');
+          return;
+        }
+
+        requestData = {
+          nama_mahasiswa: tableData[0].nama_mahasiswa, // Use first student as primary
+          nim: tableData[0].nim, // Use first student as primary
+          judul: `Kerja Kuliah Praktik - ${tableData.length} Mahasiswa`, // Auto-generate title
+          _metadata: {
+            template_path: selectedConfig.template_path,
+          },
+          ...dynamicFields, // Include additional fields including tableData
+        };
+      } else {
+        // Regular handling for other document types
+        if (!data.nama_mahasiswa || !data.nim || !data.judul) {
+          toast.error('Nama mahasiswa, NIM, dan judul dokumen wajib diisi');
+          return;
+        }
+
+        requestData = {
+          nama_mahasiswa: data.nama_mahasiswa,
+          nim: data.nim,
+          judul: data.judul,
+          _metadata: {
+            template_path: selectedConfig.template_path,
+          },
+          ...dynamicFields, // Include additional fields
+        };
+      }
 
       const response = await apiClient.generateDocument(data.type, data.prodi, requestData);
 
       if (response.success && response.data) {
         toast.success('Dokumen berhasil dibuat');
-        router.push(`/documents/${response.data.id}`);
+
+        // Check what data is returned
+        console.log('📄 Document created response:', response.data);
+
+        // Backend service returns: filePath, fileName, downloadUrl, no_surat
+        const responseData = response.data as any;
+
+        if (responseData.downloadUrl || responseData.fileName) {
+          // Offer download option
+          const result = confirm('Dokumen berhasil dibuat! Apakah ingin mengunduh sekarang?');
+          if (result) {
+            // Create download link
+            let downloadUrl = '';
+
+            if (responseData.downloadUrl) {
+              // Handle both absolute and relative URLs
+              downloadUrl = responseData.downloadUrl.startsWith('http')
+                ? responseData.downloadUrl
+                : `http://localhost:8080${responseData.downloadUrl}`;
+            } else if (responseData.fileName) {
+              // Fallback using fileName
+              downloadUrl = `http://localhost:8080/download/${responseData.fileName}`;
+            }
+
+            if (downloadUrl) {
+              // Try direct download first
+              try {
+                const link = document.createElement('a');
+                link.href = downloadUrl;
+                link.download = responseData.fileName || 'dokumen.docx';
+                link.target = '_blank'; // Open in new tab as fallback
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                toast.success('Download dimulai...');
+              } catch (error) {
+                // Fallback: open in new window
+                window.open(downloadUrl, '_blank');
+                toast.success('File terbuka di tab baru');
+              }
+            } else {
+              toast.error('URL download tidak ditemukan');
+            }
+          }
+          // Redirect to documents list
+          router.push('/documents');
+        } else {
+          // Fallback: show success and redirect
+          toast.success('Dokumen berhasil dibuat dan disimpan');
+          router.push('/documents');
+        }
       } else {
         throw new Error(response.error || 'Gagal membuat dokumen');
       }
@@ -134,11 +257,89 @@ export default function CreateDocumentPage() {
   const renderDynamicField = (field: DocumentConfig['fields'][0]) => {
     const value = dynamicFields[field.field_name] || '';
 
+    // Special handling for tableData
+    if (field.field_name === 'tableData') {
+      const tableDataValue = dynamicFields['tableData'] || [];
+      return (
+        <div className="space-y-4">
+          <div className="flex justify-between items-center">
+            <span className="text-sm text-gray-600">Data mahasiswa yang akan mengikuti KKP</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const newData = [...tableDataValue];
+                newData.push({ nama_mahasiswa: '', nim: '' });
+                handleDynamicFieldChange('tableData', newData);
+              }}
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              Tambah Mahasiswa
+            </Button>
+          </div>
+
+          {tableDataValue.map((student: any, index: number) => (
+            <div key={index} className="border rounded-lg p-4 bg-gray-50">
+              <div className="flex justify-between items-center mb-3">
+                <span className="font-medium text-sm">Mahasiswa {index + 1}</span>
+                {tableDataValue.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const newData = tableDataValue.filter((_: any, i: number) => i !== index);
+                      handleDynamicFieldChange('tableData', newData);
+                    }}
+                  >
+                    Hapus
+                  </Button>
+                )}
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div>
+                  <label className="text-xs font-medium text-gray-700">Nama Mahasiswa *</label>
+                  <Input
+                    placeholder="Masukkan nama mahasiswa"
+                    value={student.nama_mahasiswa || ''}
+                    onChange={(e) => {
+                      const newData = [...tableDataValue];
+                      newData[index] = { ...newData[index], nama_mahasiswa: e.target.value };
+                      handleDynamicFieldChange('tableData', newData);
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-gray-700">NIM *</label>
+                  <Input
+                    placeholder="Masukkan NIM"
+                    value={student.nim || ''}
+                    onChange={(e) => {
+                      const newData = [...tableDataValue];
+                      newData[index] = { ...newData[index], nim: e.target.value };
+                      handleDynamicFieldChange('tableData', newData);
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+
+          {tableDataValue.length === 0 && (
+            <div className="text-center py-6 text-gray-500">
+              <p>Belum ada data mahasiswa. Klik "Tambah Mahasiswa" untuk menambah data.</p>
+            </div>
+          )}
+        </div>
+      );
+    }
+
     switch (field.field_type) {
       case 'textarea':
         return (
           <Textarea
-            placeholder={`Masukkan ${field.field_name}`}
+            placeholder={`Masukkan ${getFieldLabel(field.field_name)}`}
             value={value}
             onChange={(e) => handleDynamicFieldChange(field.field_name, e.target.value)}
             rows={3}
@@ -151,7 +352,7 @@ export default function CreateDocumentPage() {
             onValueChange={(value) => handleDynamicFieldChange(field.field_name, value)}
           >
             <SelectTrigger>
-              <SelectValue placeholder={`Pilih ${field.field_name}`} />
+              <SelectValue placeholder={`Pilih ${getFieldLabel(field.field_name)}`} />
             </SelectTrigger>
             <SelectContent>
               {field.field_options?.map((option) => (
@@ -166,7 +367,7 @@ export default function CreateDocumentPage() {
         return (
           <Input
             type={field.field_type === 'number' ? 'number' : field.field_type === 'email' ? 'email' : 'text'}
-            placeholder={`Masukkan ${field.field_name}`}
+            placeholder={`Masukkan ${getFieldLabel(field.field_name)}`}
             value={value}
             onChange={(e) => handleDynamicFieldChange(field.field_name, e.target.value)}
           />
@@ -259,71 +460,213 @@ export default function CreateDocumentPage() {
                   />
                 </div>
 
-                <div className="grid gap-4 md:grid-cols-2">
+                {/* Conditional rendering: Hide individual nama_mahasiswa and nim for informatika KKP */}
+                {!(watchedProdi === 'informatika' && watchedType === 'kkp') && (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <FormField
+                      control={form.control}
+                      name="nama_mahasiswa"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Nama Mahasiswa *</FormLabel>
+                          <FormControl>
+                            <Input placeholder="Masukkan nama mahasiswa" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="nim"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>NIM *</FormLabel>
+                          <FormControl>
+                            <Input placeholder="Masukkan NIM" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                )}
+
+                {/* Show judul field for all except informatika KKP */}
+                {!(watchedProdi === 'informatika' && watchedType === 'kkp') && (
                   <FormField
                     control={form.control}
-                    name="nama_mahasiswa"
+                    name="judul"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Nama Mahasiswa *</FormLabel>
+                        <FormLabel>Judul Dokumen *</FormLabel>
                         <FormControl>
-                          <Input placeholder="Masukkan nama mahasiswa" {...field} />
+                          <Textarea
+                            placeholder="Masukkan judul dokumen"
+                            rows={2}
+                            {...field}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
-
-                  <FormField
-                    control={form.control}
-                    name="nim"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>NIM *</FormLabel>
-                        <FormControl>
-                          <Input placeholder="Masukkan NIM" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                <FormField
-                  control={form.control}
-                  name="judul"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Judul Dokumen *</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="Masukkan judul dokumen"
-                          rows={2}
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                )}
 
                 {/* Dynamic Fields based on Document Config */}
-                {selectedConfig && selectedConfig.fields.length > 0 && (
+                {selectedConfig && selectedConfig.fields && Array.isArray(selectedConfig.fields) && selectedConfig.fields.length > 0 && (
                   <div className="space-y-4">
                     <div className="border-t pt-4">
-                      <h3 className="font-medium text-lg mb-4">Field Tambahan</h3>
+                      <h3 className="font-medium text-lg mb-4">
+                        {watchedProdi === 'informatika' && watchedType === 'kkp'
+                          ? 'Informasi Surat KKP Informatika'
+                          : 'Field Tambahan'
+                        }
+                      </h3>
                       <div className="grid gap-4">
                         {selectedConfig.fields
                           .filter(field => !['nama_mahasiswa', 'nim', 'judul'].includes(field.field_name))
                           .map((field) => (
                             <div key={field.id} className="space-y-2">
                               <label className="text-sm font-medium">
-                                {field.field_name.replace('_', ' ').toUpperCase()}
+                                {getFieldLabel(field.field_name)}
                                 {field.is_required && ' *'}
                               </label>
                               {renderDynamicField(field)}
                             </div>
                           ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Fallback: Hardcoded fields for informatika KKP if config not loaded */}
+                {watchedProdi === 'informatika' && watchedType === 'kkp' && (!selectedConfig || !selectedConfig.fields || selectedConfig.fields.length === 0) && (
+                  <div className="space-y-4">
+                    <div className="border-t pt-4">
+                      <h3 className="font-medium text-lg mb-4">Informasi Surat KKP Informatika</h3>
+                      <div className="grid gap-4">
+
+                        {/* Kepada */}
+                        <div className="space-y-2">
+                          <label className="text-sm font-medium">Kepada *</label>
+                          <Input
+                            placeholder="Masukkan tujuan surat (contoh: Kepala HRD PT. Tech)"
+                            value={dynamicFields['kepada'] || ''}
+                            onChange={(e) => handleDynamicFieldChange('kepada', e.target.value)}
+                          />
+                        </div>
+
+                        {/* Tempat Tujuan */}
+                        <div className="space-y-2">
+                          <label className="text-sm font-medium">Tempat Tujuan *</label>
+                          <Input
+                            placeholder="Masukkan nama perusahaan (contoh: PT Maju Mundur)"
+                            value={dynamicFields['tempat_tujuan'] || ''}
+                            onChange={(e) => handleDynamicFieldChange('tempat_tujuan', e.target.value)}
+                          />
+                        </div>
+
+                        {/* Nama Program Studi */}
+                        <div className="space-y-2">
+                          <label className="text-sm font-medium">Nama Program Studi</label>
+                          <Input
+                            value="Informatika"
+                            disabled
+                          />
+                        </div>
+
+                        {/* Nama Penandatangan */}
+                        <div className="space-y-2">
+                          <label className="text-sm font-medium">Nama Penandatangan *</label>
+                          <Input
+                            placeholder="Masukkan nama penandatangan (contoh: Bapak Dekan Terhormat)"
+                            value={dynamicFields['nama_ttd'] || ''}
+                            onChange={(e) => handleDynamicFieldChange('nama_ttd', e.target.value)}
+                          />
+                        </div>
+
+                        {/* Data Mahasiswa */}
+                        <div className="space-y-2">
+                          <label className="text-sm font-medium">Data Mahasiswa *</label>
+                          <div className="space-y-4">
+                            <div className="flex justify-between items-center">
+                              <span className="text-sm text-gray-600">Data mahasiswa yang akan mengikuti KKP</span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  const tableDataValue = dynamicFields['tableData'] || [];
+                                  const newData = [...tableDataValue];
+                                  newData.push({ nama_mahasiswa: '', nim: '' });
+                                  handleDynamicFieldChange('tableData', newData);
+                                }}
+                              >
+                                <Plus className="h-4 w-4 mr-1" />
+                                Tambah Mahasiswa
+                              </Button>
+                            </div>
+
+                            {(dynamicFields['tableData'] || []).map((student: any, index: number) => (
+                              <div key={index} className="border rounded-lg p-4 bg-gray-50">
+                                <div className="flex justify-between items-center mb-3">
+                                  <span className="font-medium text-sm">Mahasiswa {index + 1}</span>
+                                  {(dynamicFields['tableData'] || []).length > 1 && (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => {
+                                        const tableDataValue = dynamicFields['tableData'] || [];
+                                        const newData = tableDataValue.filter((_: any, i: number) => i !== index);
+                                        handleDynamicFieldChange('tableData', newData);
+                                      }}
+                                    >
+                                      Hapus
+                                    </Button>
+                                  )}
+                                </div>
+                                <div className="grid gap-3 md:grid-cols-2">
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-700">Nama Mahasiswa *</label>
+                                    <Input
+                                      placeholder="Masukkan nama mahasiswa"
+                                      value={student.nama_mahasiswa || ''}
+                                      onChange={(e) => {
+                                        const tableDataValue = dynamicFields['tableData'] || [];
+                                        const newData = [...tableDataValue];
+                                        newData[index] = { ...newData[index], nama_mahasiswa: e.target.value };
+                                        handleDynamicFieldChange('tableData', newData);
+                                      }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-xs font-medium text-gray-700">NIM *</label>
+                                    <Input
+                                      placeholder="Masukkan NIM"
+                                      value={student.nim || ''}
+                                      onChange={(e) => {
+                                        const tableDataValue = dynamicFields['tableData'] || [];
+                                        const newData = [...tableDataValue];
+                                        newData[index] = { ...newData[index], nim: e.target.value };
+                                        handleDynamicFieldChange('tableData', newData);
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+
+                            {(!dynamicFields['tableData'] || dynamicFields['tableData'].length === 0) && (
+                              <div className="text-center py-6 text-gray-500">
+                                <p>Belum ada data mahasiswa. Klik "Tambah Mahasiswa" untuk menambah data.</p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
                       </div>
                     </div>
                   </div>
@@ -367,7 +710,7 @@ export default function CreateDocumentPage() {
               {selectedConfig.description && (
                 <p>Deskripsi: {selectedConfig.description}</p>
               )}
-              <p>Jumlah field: {selectedConfig.fields.length}</p>
+              <p>Jumlah field: {selectedConfig.fields && Array.isArray(selectedConfig.fields) ? selectedConfig.fields.length : 0}</p>
             </CardContent>
           </Card>
         )}

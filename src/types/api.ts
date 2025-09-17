@@ -72,6 +72,7 @@ export interface Signer {
   role: string;
   department: string;
   prodi: string;
+  key_id: string;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -88,6 +89,10 @@ export interface CreateSignerRequest {
 
 export interface UpdateSignerRequest {
   name?: string;
+  nip?: string;
+  role?: string;
+  department?: string;
+  prodi?: string;
   regenerate_keys?: boolean;
   is_active?: boolean;
 }

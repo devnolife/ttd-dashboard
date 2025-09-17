@@ -18,7 +18,8 @@ import {
   Trash2,
   UserCheck,
   UserX,
-  RefreshCw
+  RefreshCw,
+  Eye
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -276,6 +277,12 @@ export default function SignersManagementPage() {
                             Aktifkan
                           </>
                         )}
+                      </Button>
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={`/management/signers/${signer.id}`}>
+                          <Eye className="h-4 w-4 mr-2" />
+                          Detail
+                        </Link>
                       </Button>
                       <Button asChild variant="outline" size="sm">
                         <Link href={`/management/signers/${signer.id}/edit`}>

@@ -67,12 +67,13 @@ export default function DocumentsPage() {
       console.log('API Base URL:', process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api');
       console.log('Checking API health at:', `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api'}/health`);
 
-      const response = await apiClient.healthCheck();
-      console.log('Raw health check response:', response);
+      const healthStatus = await apiClient.healthCheck();
+      console.log('Raw health check response:', healthStatus);
 
-      if (response.success && response.data) {
-        const { status, database, services } = response.data;
-        console.log('Health check response data:', response.data);
+      // Check if we have a valid health status response
+      if (healthStatus && typeof healthStatus === 'object' && 'status' in healthStatus) {
+        const { status, database, services } = healthStatus;
+        console.log('Health check response data:', healthStatus);
 
         // Check if API is healthy
         const isHealthy = status === 'healthy';
@@ -99,10 +100,8 @@ export default function DocumentsPage() {
 
         return overallHealthy;
       } else {
-        console.error('Health check failed - response not successful:', {
-          success: response.success,
-          error: response.error,
-          fullResponse: response
+        console.error('Health check failed - invalid response format:', {
+          response: healthStatus
         });
         setApiHealthy(false);
         return false;

@@ -111,7 +111,7 @@ class ApiClient {
   }
 
   // Health check
-  async healthCheck(): Promise<ApiResponse<HealthStatus>> {
+  async healthCheck(): Promise<HealthStatus> {
     return this.get('/health');
   }
 }
