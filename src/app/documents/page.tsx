@@ -339,62 +339,91 @@ export default function DocumentsPage() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Dokumen</h1>
-              {apiHealthy !== null && (
-                <Badge variant={apiHealthy ? "default" : "destructive"} className="text-xs">
-                  {apiHealthy ? "🟢 API Online" : "🔴 API Offline"}
-                </Badge>
-              )}
+        {/* Modern Header */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-50 to-blue-50 dark:from-slate-800 dark:to-blue-900 p-8 border border-slate-200/50 dark:border-slate-700/50">
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <h1 className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-slate-900 to-blue-700 dark:from-white dark:to-blue-300 bg-clip-text text-transparent">
+                  Dokumen Digital
+                </h1>
+                {apiHealthy !== null && (
+                  <Badge variant={apiHealthy ? "default" : "destructive"} className="text-xs px-3 py-1">
+                    {apiHealthy ? "🟢 API Online" : "🔴 API Offline"}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-slate-600 dark:text-slate-300 text-lg">
+                Kelola dan pantau semua dokumen dengan sistem EdDSA yang aman
+              </p>
+              <div className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-4 w-4" />
+                  <span>{pagination.total} Total Dokumen</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                  <span>Sistem Aktif</span>
+                </div>
+              </div>
             </div>
-            <p className="text-gray-500 dark:text-gray-400">
-              Kelola semua dokumen dalam sistem
-            </p>
+            <div className="flex gap-3">
+              <Button
+                onClick={handleRetry}
+                variant="outline"
+                size="lg"
+                disabled={loading}
+                className="border-slate-300 hover:border-blue-400 transition-colors"
+              >
+                <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                {loading ? 'Loading...' : 'Refresh'}
+              </Button>
+              <Button
+                asChild
+                size="lg"
+                className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white shadow-lg hover:shadow-xl transition-all duration-300"
+              >
+                <Link href="/documents/create">
+                  <Plus className="h-5 w-5 mr-2" />
+                  Buat Dokumen
+                </Link>
+              </Button>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <Button onClick={handleRetry} variant="outline" size="sm" disabled={loading}>
-              <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-              {loading ? 'Loading...' : 'Refresh'}
-            </Button>
-            <Button asChild>
-              <Link href="/documents/create">
-                <Plus className="h-4 w-4 mr-2" />
-                Buat Dokumen
-              </Link>
-            </Button>
-          </div>
+          <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl"></div>
+          <div className="absolute bottom-0 left-0 w-24 h-24 bg-purple-500/10 rounded-full blur-2xl"></div>
         </div>
 
-        {/* Filters */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Filter Dokumen</CardTitle>
-            <CardDescription>
-              Gunakan filter untuk menemukan dokumen yang Anda cari
+        {/* Modern Filters */}
+        <Card className="border-0 shadow-sm bg-white/60 backdrop-blur-sm">
+          <CardHeader className="pb-4">
+            <div className="flex items-center gap-2">
+              <Filter className="h-5 w-5 text-blue-600" />
+              <CardTitle className="text-xl text-slate-800">Filter & Pencarian</CardTitle>
+            </div>
+            <CardDescription className="text-slate-600">
+              Temukan dokumen dengan mudah menggunakan filter yang tersedia
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Pencarian</label>
+          <CardContent className="space-y-6">
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-3">
+                <label className="text-sm font-semibold text-slate-700">Pencarian Dokumen</label>
                 <div className="relative">
-                  <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
                   <Input
-                    placeholder="Cari nama mahasiswa atau judul..."
+                    placeholder="Cari nama mahasiswa atau judul dokumen..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10"
+                    className="pl-10 border-slate-200 focus:border-blue-400 focus:ring-blue-400/20 rounded-xl"
                   />
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Program Studi</label>
+              <div className="space-y-3">
+                <label className="text-sm font-semibold text-slate-700">Program Studi</label>
                 <Select value={filters.prodi || 'all'} onValueChange={(value) => handleFilterChange('prodi', value === 'all' ? undefined : value)}>
-                  <SelectTrigger>
+                  <SelectTrigger className="border-slate-200 focus:border-blue-400 rounded-xl">
                     <SelectValue placeholder="Pilih Program Studi" />
                   </SelectTrigger>
                   <SelectContent>
@@ -408,10 +437,10 @@ export default function DocumentsPage() {
                 </Select>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Jenis Dokumen</label>
+              <div className="space-y-3">
+                <label className="text-sm font-semibold text-slate-700">Jenis Dokumen</label>
                 <Select value={filters.type || 'all'} onValueChange={(value) => handleFilterChange('type', value === 'all' ? undefined : value)}>
-                  <SelectTrigger>
+                  <SelectTrigger className="border-slate-200 focus:border-blue-400 rounded-xl">
                     <SelectValue placeholder="Pilih Jenis Dokumen" />
                   </SelectTrigger>
                   <SelectContent>
@@ -425,10 +454,10 @@ export default function DocumentsPage() {
                 </Select>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Status</label>
+              <div className="space-y-3">
+                <label className="text-sm font-semibold text-slate-700">Status Dokumen</label>
                 <Select value={filters.status || 'all'} onValueChange={(value) => handleFilterChange('status', value === 'all' ? undefined : value)}>
-                  <SelectTrigger>
+                  <SelectTrigger className="border-slate-200 focus:border-blue-400 rounded-xl">
                     <SelectValue placeholder="Pilih Status" />
                   </SelectTrigger>
                   <SelectContent>
@@ -560,54 +589,74 @@ export default function DocumentsPage() {
                 </Button>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="grid gap-6">
                 {documents.map((document) => (
-                  <div key={document.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-                    <div className="flex-1">
-                      <div className="flex items-center space-x-3">
-                        <h4 className="font-medium">{document.judul}</h4>
-                        <Badge variant={getStatusBadgeVariant(document.status)}>
-                          {document.status}
-                        </Badge>
+                  <Card key={document.id} className="group relative overflow-hidden border-0 shadow-sm hover:shadow-lg transition-all duration-300 bg-gradient-to-r from-white to-slate-50/50 dark:from-slate-800 dark:to-slate-900/50">
+                    <div className="absolute inset-0 bg-gradient-to-r from-blue-500/5 to-purple-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                    <CardContent className="relative z-10 p-6">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1 space-y-3">
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <h4 className="text-lg font-semibold text-slate-900 dark:text-white">{document.judul}</h4>
+                            <Badge
+                              variant={getStatusBadgeVariant(document.status)}
+                              className="px-3 py-1 text-xs font-medium"
+                            >
+                              {document.status === 'signed' ? '✅ Ditandatangani' :
+                                document.status === 'pending' ? '⏳ Pending' : '📋 ' + document.status}
+                            </Badge>
+                          </div>
+
+                          <div className="grid md:grid-cols-2 gap-4 text-sm">
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                                <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                                <span className="font-medium">{document.nama_mahasiswa}</span>
+                              </div>
+                              <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                                <span>NIM: {document.nim}</span>
+                              </div>
+                            </div>
+
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                                <FileText className="h-4 w-4 text-blue-500" />
+                                <span>{getDocumentTypeLabel(document.type)} • {getProdiLabel(document.prodi)}</span>
+                              </div>
+                              <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs">
+                                <span>Dibuat: {formatDate(document.created_at)}</span>
+                                {document.signed_at && (
+                                  <>
+                                    <span>•</span>
+                                    <span>Selesai: {formatDate(document.signed_at)}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 ml-4">
+                          <Button asChild variant="outline" size="sm" className="border-slate-200 hover:border-blue-400 hover:bg-blue-50">
+                            <Link href={`/documents/${document.id}`}>
+                              <Eye className="h-4 w-4 mr-2" />
+                              Detail
+                            </Link>
+                          </Button>
+                          {document.status === 'signed' && (
+                            <Button
+                              onClick={() => handleDownload(document.id)}
+                              size="sm"
+                              className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white border-0"
+                            >
+                              <Download className="h-4 w-4 mr-2" />
+                              Download
+                            </Button>
+                          )}
+                        </div>
                       </div>
-                      <div className="mt-1 text-sm text-muted-foreground">
-                        <span className="font-medium">{document.nama_mahasiswa}</span>
-                        <span className="mx-2">•</span>
-                        <span>{document.nim}</span>
-                        <span className="mx-2">•</span>
-                        <span>{getDocumentTypeLabel(document.type)}</span>
-                        <span className="mx-2">•</span>
-                        <span>{getProdiLabel(document.prodi)}</span>
-                      </div>
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        Dibuat: {formatDate(document.created_at)}
-                        {document.signed_at && (
-                          <>
-                            <span className="mx-2">•</span>
-                            Ditandatangani: {formatDate(document.signed_at)}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Button asChild variant="outline" size="sm">
-                        <Link href={`/documents/${document.id}`}>
-                          <Eye className="h-4 w-4 mr-2" />
-                          Detail
-                        </Link>
-                      </Button>
-                      {document.status === 'signed' && (
-                        <Button
-                          onClick={() => handleDownload(document.id)}
-                          variant="outline"
-                          size="sm"
-                        >
-                          <Download className="h-4 w-4 mr-2" />
-                          Unduh
-                        </Button>
-                      )}
-                    </div>
-                  </div>
+                    </CardContent>
+                  </Card>
                 ))}
 
                 {/* Pagination */}

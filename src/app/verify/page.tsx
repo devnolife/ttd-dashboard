@@ -100,6 +100,100 @@ export default function QRVerifyPage() {
     reader.readAsText(file);
   };
 
+  const handleDocumentUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Validate file size (10MB max)
+    const maxSize = 10 * 1024 * 1024; // 10MB in bytes
+    if (file.size > maxSize) {
+      toast.error('Ukuran file terlalu besar. Maksimal 10MB');
+      return;
+    }
+
+    // Validate file type
+    const allowedTypes = [
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // .docx
+      'application/msword', // .doc
+      'application/pdf' // .pdf
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Jenis file tidak didukung. Gunakan DOCX, DOC, atau PDF');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      setResult(null);
+
+      // Create FormData for file upload
+      const formData = new FormData();
+      formData.append('document', file);
+
+      toast.info('Menganalisis dokumen...');
+
+      // Call document analysis API
+      const response = await analyzeDocument(formData);
+
+      if (response.success && response.data) {
+        if (response.data.documentId) {
+          toast.success('Dokumen berhasil dianalisis! Melakukan verifikasi...');
+
+          // Auto-verify the detected document
+          const verifyResponse = await apiClient.verifyDocumentById(response.data.documentId);
+
+          if (verifyResponse.success && verifyResponse.data) {
+            setResult(verifyResponse.data);
+            if (verifyResponse.data.isValid) {
+              toast.success('Dokumen berhasil diverifikasi!');
+            } else {
+              toast.warning('Dokumen tidak valid');
+            }
+          }
+        } else {
+          toast.warning('Document ID tidak ditemukan dalam file');
+          setError('Document ID tidak dapat diekstrak dari file yang diupload');
+        }
+      } else {
+        throw new Error(response.error || 'Gagal menganalisis dokumen');
+      }
+    } catch (error) {
+      console.error('Document analysis failed:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Gagal menganalisis dokumen';
+      setError(errorMessage);
+      toast.error(errorMessage);
+    } finally {
+      setLoading(false);
+      // Reset file input
+      event.target.value = '';
+    }
+  };
+
+  // Document analysis function
+  const analyzeDocument = async (formData: FormData) => {
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api'}/analyze-document`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      console.error('Document analysis API error:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Gagal menganalisis dokumen'
+      };
+    }
+  };
+
   const handleDownload = async (doc: Document) => {
     try {
       const blob = await apiClient.downloadDocument(doc.id);
@@ -129,94 +223,227 @@ export default function QRVerifyPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-4xl mx-auto space-y-6">
-        {/* Header */}
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Verifikasi Dokumen</h1>
-          <p className="text-gray-500 dark:text-gray-400">
-            Verifikasi keaslian dokumen menggunakan QR code atau Document ID
-          </p>
+      <div className="max-w-5xl mx-auto space-y-8">
+        {/* Modern Header */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 p-8 border border-emerald-200/50 dark:border-emerald-700/50">
+          <div className="relative z-10 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 bg-gradient-to-r from-emerald-500 to-teal-600 rounded-2xl flex items-center justify-center">
+                <QrCode className="h-6 w-6 text-white" />
+              </div>
+              <div>
+                <h1 className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-emerald-700 to-teal-700 dark:from-emerald-300 dark:to-teal-300 bg-clip-text text-transparent">
+                  Verifikasi Dokumen
+                </h1>
+                <p className="text-emerald-600 dark:text-emerald-300 text-lg">
+                  Pastikan keaslian dokumen dengan teknologi EdDSA yang aman
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-6 text-sm text-emerald-600 dark:text-emerald-400">
+              <div className="flex items-center gap-2">
+                <CheckCircle className="h-4 w-4" />
+                <span>Verifikasi Real-time</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <QrCode className="h-4 w-4" />
+                <span>QR Code Support</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4" />
+                <span>Manual ID Check</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Upload className="h-4 w-4" />
+                <span>File Upload Detection</span>
+              </div>
+            </div>
+          </div>
+          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl"></div>
+          <div className="absolute bottom-0 left-0 w-24 h-24 bg-teal-500/10 rounded-full blur-2xl"></div>
         </div>
 
         {/* Verification Methods */}
-        <div className="grid gap-6 md:grid-cols-2">
-          {/* Manual Verification */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="h-5 w-5" />
-                Verifikasi Manual
-              </CardTitle>
-              <CardDescription>
-                Masukkan Document ID untuk memverifikasi dokumen
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Document ID</label>
-                <Input
-                  placeholder="Masukkan Document ID"
-                  value={documentId}
-                  onChange={(e) => setDocumentId(e.target.value)}
-                  onKeyPress={(e) => e.key === 'Enter' && handleManualVerification()}
-                />
-              </div>
-              <Button
-                onClick={handleManualVerification}
-                disabled={loading || !documentId.trim()}
-                className="w-full"
-              >
-                {loading ? (
-                  <>
-                    <LoadingSpinner size="sm" className="mr-2" />
-                    Memverifikasi...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle className="h-4 w-4 mr-2" />
-                    Verifikasi
-                  </>
-                )}
-              </Button>
-            </CardContent>
-          </Card>
+        <div className="space-y-8">
+          <div className="text-center">
+            <h2 className="text-2xl font-bold text-slate-800 mb-2">Pilih Metode Verifikasi</h2>
+            <p className="text-slate-600">Gunakan salah satu metode di bawah untuk memverifikasi dokumen Anda</p>
+          </div>
 
-          {/* QR Code Upload */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <QrCode className="h-5 w-5" />
-                Verifikasi QR Code
-              </CardTitle>
-              <CardDescription>
-                Upload gambar QR code untuk memverifikasi dokumen
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Upload QR Code</label>
-                <Input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*,.json"
-                  onChange={handleFileUpload}
-                  disabled={loading}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Didukung: JPG, PNG, atau file JSON
-                </p>
-              </div>
-              <Button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={loading}
-                variant="outline"
-                className="w-full"
-              >
-                <Upload className="h-4 w-4 mr-2" />
-                Pilih File
-              </Button>
-            </CardContent>
-          </Card>
+          <div className="grid gap-8 md:grid-cols-2 xl:grid-cols-3 max-w-7xl mx-auto">
+            {/* Manual Verification */}
+            <Card className="border-0 shadow-lg bg-white/80 backdrop-blur-sm hover:shadow-xl transition-all duration-300 h-fit min-h-[400px] flex flex-col">
+              <CardHeader className="pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
+                    <FileText className="h-5 w-5 text-white" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-slate-800">Verifikasi Manual</CardTitle>
+                    <CardDescription className="text-slate-600">
+                      Masukkan Document ID untuk memverifikasi keaslian
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4 flex-1 flex flex-col justify-between">
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-slate-700">Document ID</label>
+                    <Input
+                      placeholder="Masukkan Document ID"
+                      value={documentId}
+                      onChange={(e) => setDocumentId(e.target.value)}
+                      onKeyPress={(e) => e.key === 'Enter' && handleManualVerification()}
+                      className="border-slate-200 focus:border-blue-400 focus:ring-blue-400/20 rounded-xl"
+                    />
+                  </div>
+                  <div className="text-sm text-slate-500">
+                    <p>Masukkan ID dokumen yang diterima saat pembuatan dokumen.</p>
+                  </div>
+                </div>
+
+                <div>
+                  <Button
+                    onClick={handleManualVerification}
+                    disabled={loading || !documentId.trim()}
+                    className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white"
+                  >
+                    {loading ? (
+                      <>
+                        <LoadingSpinner size="sm" className="mr-2" />
+                        Memverifikasi...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="h-4 w-4 mr-2" />
+                        Verifikasi
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* QR Code Upload */}
+            <Card className="border-0 shadow-lg bg-white/80 backdrop-blur-sm hover:shadow-xl transition-all duration-300 h-fit min-h-[400px] flex flex-col">
+              <CardHeader className="pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-gradient-to-r from-emerald-500 to-teal-600 rounded-xl flex items-center justify-center">
+                    <QrCode className="h-5 w-5 text-white" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-slate-800">Verifikasi QR Code</CardTitle>
+                    <CardDescription className="text-slate-600">
+                      Scan atau upload gambar QR code untuk verifikasi otomatis
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4 flex-1 flex flex-col justify-between">
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-slate-700">Upload QR Code</label>
+                    <Input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*,.json"
+                      onChange={handleFileUpload}
+                      disabled={loading}
+                      className="border-slate-200 focus:border-emerald-400 focus:ring-emerald-400/20 rounded-xl"
+                    />
+                  </div>
+                  <div className="text-sm text-slate-500">
+                    <p>Upload gambar QR code atau file JSON untuk verifikasi otomatis.</p>
+                    <p className="text-xs mt-1">Format: JPG, PNG, JSON (Max 5MB)</p>
+                  </div>
+                </div>
+
+                <div>
+                  <Button
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={loading}
+                    className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white"
+                  >
+                    <Upload className="h-4 w-4 mr-2" />
+                    Pilih File QR
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Document File Upload */}
+            <Card className="border-0 shadow-lg bg-white/80 backdrop-blur-sm hover:shadow-xl transition-all duration-300 h-fit min-h-[400px] flex flex-col">
+              <CardHeader className="pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-gradient-to-r from-purple-500 to-pink-600 rounded-xl flex items-center justify-center">
+                    <Upload className="h-5 w-5 text-white" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-slate-800">Upload Dokumen</CardTitle>
+                    <CardDescription className="text-slate-600">
+                      Upload file dokumen untuk deteksi dan verifikasi otomatis
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4 flex-1 flex flex-col justify-between">
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-slate-700">Upload File Dokumen</label>
+                    <div className="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-purple-400 transition-colors">
+                      <input
+                        type="file"
+                        accept=".docx,.pdf,.doc"
+                        onChange={handleDocumentUpload}
+                        disabled={loading}
+                        className="hidden"
+                        id="document-upload"
+                      />
+                      <label htmlFor="document-upload" className="cursor-pointer">
+                        <div className="space-y-3">
+                          <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center mx-auto">
+                            <FileText className="h-6 w-6 text-purple-600" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-slate-700">
+                              Klik untuk upload dokumen
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              DOCX, PDF, DOC (Max 10MB)
+                            </p>
+                          </div>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="text-sm text-slate-500">
+                    <p>Upload dokumen untuk analisis otomatis dan ekstraksi Document ID.</p>
+                  </div>
+                </div>
+
+                <div>
+                  <Button
+                    onClick={() => document.getElementById('document-upload')?.click()}
+                    disabled={loading}
+                    className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white"
+                  >
+                    {loading ? (
+                      <>
+                        <LoadingSpinner size="sm" className="mr-2" />
+                        Memproses...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="h-4 w-4 mr-2" />
+                        Pilih Dokumen
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </div>
 
         {/* Results */}
@@ -253,8 +480,8 @@ export default function QRVerifyPage() {
                 <>
                   {/* Validation Status */}
                   <div className={`p-4 rounded-lg ${result.isValid
-                      ? 'bg-green-50 dark:bg-green-900/20'
-                      : 'bg-red-50 dark:bg-red-900/20'
+                    ? 'bg-green-50 dark:bg-green-900/20'
+                    : 'bg-red-50 dark:bg-red-900/20'
                     }`}>
                     <div className="flex items-center space-x-2">
                       {result.isValid ? (

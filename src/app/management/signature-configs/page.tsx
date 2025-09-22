@@ -38,7 +38,7 @@ export default function SignatureConfigsPage() {
 
   const handleDelete = async (config: SignatureConfig) => {
     try {
-      await managementAPI.deleteSignatureConfig(config.id)
+      await managementAPI.deleteSignatureConfig(config.document_type)
       toast.success('Signature configuration deleted successfully')
       loadSignatureConfigs()
       setDeleteConfig(null)
@@ -190,7 +190,7 @@ export default function SignatureConfigsPage() {
                           size="sm"
                           asChild
                         >
-                          <Link href={`/management/signature-configs/edit/${config.id}`}>
+                          <Link href={`/management/signature-configs/edit/${config.document_type}`}>
                             <Edit className="h-4 w-4" />
                           </Link>
                         </Button>

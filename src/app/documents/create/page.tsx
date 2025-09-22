@@ -16,9 +16,7 @@ import { AppLayout } from "@/components/layout/app-layout";
 import { apiClient, managementApi } from "@/lib/api";
 import { DocumentConfig, CreateDocumentRequest } from "@/types/api";
 import {
-  DOCUMENT_TYPES,
   PRODI_OPTIONS,
-  getDocumentTypeLabel,
   getProdiLabel
 } from "@/types/constants";
 import { ArrowLeft, FileText, Plus } from "lucide-react";
@@ -56,6 +54,7 @@ export default function CreateDocumentPage() {
   const [documentConfigs, setDocumentConfigs] = useState<DocumentConfig[]>([]);
   const [selectedConfig, setSelectedConfig] = useState<DocumentConfig | null>(null);
   const [dynamicFields, setDynamicFields] = useState<Record<string, any>>({});
+  const [documentTypes, setDocumentTypes] = useState<Array<{ document_type: string; description: string; }>>([]);
 
   const form = useForm<CreateDocumentFormData>({
     resolver: zodResolver(createDocumentSchema),
@@ -73,7 +72,25 @@ export default function CreateDocumentPage() {
 
   useEffect(() => {
     loadDocumentConfigs();
+    loadDocumentTypes();
   }, []);
+
+  const loadDocumentTypes = async () => {
+    try {
+      const response = await apiClient.getDocumentTypes(true); // Only active types
+      if (response.success && response.data) {
+        setDocumentTypes(response.data);
+      }
+    } catch (error) {
+      console.error('Failed to load document types:', error);
+      // Fallback ke default types jika API gagal
+      setDocumentTypes([
+        { document_type: 'kkp', description: 'Kerja Praktek' },
+        { document_type: 'proposal', description: 'Proposal Tugas Akhir' },
+        { document_type: 'skripsi', description: 'Skripsi/Tugas Akhir' }
+      ]);
+    }
+  };
 
   useEffect(() => {
     if (watchedType && watchedProdi) {
@@ -377,33 +394,43 @@ export default function CreateDocumentPage() {
 
   return (
     <AppLayout>
-      <div className="max-w-2xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex items-center gap-4">
-          <Button asChild variant="outline" size="sm">
-            <Link href="/documents">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Kembali
-            </Link>
-          </Button>
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Buat Dokumen Baru</h1>
-            <p className="text-gray-500 dark:text-gray-400">
-              Isi formulir untuk membuat dokumen baru
-            </p>
+      <div className="max-w-4xl mx-auto space-y-8">
+        {/* Modern Header */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 p-8 border border-blue-200/50 dark:border-blue-700/50">
+          <div className="relative z-10 flex items-center gap-6">
+            <Button asChild variant="outline" size="lg" className="border-blue-200 hover:border-blue-400 bg-white/80 backdrop-blur-sm">
+              <Link href="/documents">
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                Kembali ke Dokumen
+              </Link>
+            </Button>
+            <div className="space-y-2">
+              <h1 className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-blue-700 to-indigo-700 dark:from-blue-300 dark:to-indigo-300 bg-clip-text text-transparent">
+                Buat Dokumen Baru
+              </h1>
+              <p className="text-blue-600 dark:text-blue-300 text-lg">
+                Lengkapi formulir untuk membuat dokumen digital dengan tanda tangan EdDSA
+              </p>
+            </div>
           </div>
+          <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl"></div>
+          <div className="absolute bottom-0 left-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl"></div>
         </div>
 
-        {/* Form */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5" />
-              Informasi Dokumen
-            </CardTitle>
-            <CardDescription>
-              Masukkan informasi yang diperlukan untuk membuat dokumen baru
-            </CardDescription>
+        {/* Modern Form */}
+        <Card className="border-0 shadow-lg bg-white/80 backdrop-blur-sm">
+          <CardHeader className="pb-6">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
+                <FileText className="h-5 w-5 text-white" />
+              </div>
+              <div>
+                <CardTitle className="text-2xl text-slate-800">Informasi Dokumen</CardTitle>
+                <CardDescription className="text-slate-600 text-base">
+                  Lengkapi detail dokumen yang akan dibuat dan ditandatangani
+                </CardDescription>
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
             <Form {...form}>
@@ -422,9 +449,9 @@ export default function CreateDocumentPage() {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            {DOCUMENT_TYPES.map((type) => (
-                              <SelectItem key={type} value={type}>
-                                {getDocumentTypeLabel(type)}
+                            {documentTypes.map((docType) => (
+                              <SelectItem key={docType.document_type} value={docType.document_type}>
+                                {docType.description || docType.document_type.toUpperCase()}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -672,23 +699,30 @@ export default function CreateDocumentPage() {
                   </div>
                 )}
 
-                <div className="flex justify-end gap-4 pt-4">
+                <div className="flex justify-end gap-4 pt-8 border-t border-slate-200">
                   <Button
                     type="button"
                     variant="outline"
+                    size="lg"
                     onClick={() => router.back()}
+                    className="border-slate-300 hover:border-slate-400"
                   >
                     Batal
                   </Button>
-                  <Button type="submit" disabled={loading}>
+                  <Button
+                    type="submit"
+                    disabled={loading}
+                    size="lg"
+                    className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg hover:shadow-xl transition-all duration-300 min-w-[160px]"
+                  >
                     {loading ? (
                       <>
                         <LoadingSpinner size="sm" className="mr-2" />
-                        Membuat...
+                        Membuat Dokumen...
                       </>
                     ) : (
                       <>
-                        <Plus className="h-4 w-4 mr-2" />
+                        <Plus className="h-5 w-5 mr-2" />
                         Buat Dokumen
                       </>
                     )}
