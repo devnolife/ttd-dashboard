@@ -27,6 +27,7 @@ import {
   Plus,
   ChevronDown
 } from "lucide-react";
+import { ApiStatus } from "@/components/api-status";
 
 const quickActions = [
   {
@@ -140,6 +141,9 @@ export function AppLayout({ children }: AppLayoutProps) {
 
             {/* Right Section */}
             <div className="flex items-center space-x-4">
+              {/* API Status */}
+              <ApiStatus className="hidden md:flex" />
+
               {/* Notifications */}
               <Button variant="ghost" size="icon" className="relative rounded-xl">
                 <Bell className="h-5 w-5" />

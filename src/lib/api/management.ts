@@ -22,8 +22,12 @@ class ManagementApiClient {
   private baseURL: string;
   private client;
 
-  constructor(baseURL: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api') {
-    this.baseURL = baseURL;
+  constructor(baseURL?: string) {
+    // Use provided URL or environment variable or default
+    this.baseURL = baseURL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api';
+
+    console.log('Management API initialized with base URL:', this.baseURL);
+
     this.client = axios.create({
       baseURL: this.baseURL,
       timeout: 30000,
@@ -35,39 +39,115 @@ class ManagementApiClient {
     // Add interceptors
     this.client.interceptors.request.use(
       (config) => {
-        console.log(`Management API Request: ${config.method?.toUpperCase()} ${config.url}`);
+        if (process.env.NODE_ENV === 'development') {
+          console.log(`Management API Request: ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
+        }
         return config;
       },
-      (error) => Promise.reject(error)
+      (error) => {
+        console.error('Management API Request Error:', error);
+        return Promise.reject(error);
+      }
     );
 
     this.client.interceptors.response.use(
-      (response) => response,
+      (response) => {
+        if (process.env.NODE_ENV === 'development') {
+          console.log('Management API Response:', response.status, response.data);
+        }
+        return response;
+      },
       (error) => {
-        console.error('Management API Error:', error.response?.data || error.message);
-        return Promise.reject(error);
+        const errorMessage = error.response?.data?.error || error.response?.data?.message || error.message || 'Unknown error';
+        const statusCode = error.response?.status || 'No status';
+
+        console.error('Management API Error:', {
+          status: statusCode,
+          message: errorMessage,
+          url: error.config?.url,
+          method: error.config?.method
+        });
+
+        // Create a more informative error object
+        const enhancedError = {
+          message: errorMessage,
+          status: statusCode,
+          originalError: error,
+          name: 'ManagementApiError'
+        } as any;
+
+        return Promise.reject(enhancedError);
       }
     );
   }
 
   private async get<T>(url: string, params?: Record<string, any>): Promise<T> {
-    const response: AxiosResponse<T> = await this.client.get(url, { params });
-    return response.data;
+    try {
+      const response: AxiosResponse<T> = await this.client.get(url, { params });
+      return response.data;
+    } catch (error) {
+      console.error(`GET ${url} failed:`, error);
+      throw error;
+    }
   }
 
   private async post<T>(url: string, data?: any): Promise<T> {
-    const response: AxiosResponse<T> = await this.client.post(url, data);
-    return response.data;
+    try {
+      const response: AxiosResponse<T> = await this.client.post(url, data);
+      return response.data;
+    } catch (error) {
+      console.error(`POST ${url} failed:`, error);
+      throw error;
+    }
   }
 
   private async put<T>(url: string, data?: any): Promise<T> {
-    const response: AxiosResponse<T> = await this.client.put(url, data);
-    return response.data;
+    try {
+      const response: AxiosResponse<T> = await this.client.put(url, data);
+      return response.data;
+    } catch (error) {
+      console.error(`PUT ${url} failed:`, error);
+      throw error;
+    }
   }
 
   private async delete<T>(url: string, params?: Record<string, any>): Promise<T> {
-    const response: AxiosResponse<T> = await this.client.delete(url, { params });
-    return response.data;
+    try {
+      const response: AxiosResponse<T> = await this.client.delete(url, { params });
+      return response.data;
+    } catch (error) {
+      console.error(`DELETE ${url} failed:`, error);
+      throw error;
+    }
+  }
+
+  // Health check method
+  async healthCheck(): Promise<{ status: string; baseURL: string }> {
+    try {
+      const response = await this.client.get('/health');
+      return {
+        status: 'connected',
+        baseURL: this.baseURL
+      };
+    } catch (error) {
+      console.error('Health check failed:', error);
+      return {
+        status: 'disconnected',
+        baseURL: this.baseURL
+      };
+    }
+  }
+
+  // Test connection method
+  async testConnection(): Promise<boolean> {
+    try {
+      // Try to get signature configs as a simple test
+      await this.listSignatureConfigs();
+      return true;
+    } catch (error) {
+      console.error('Connection test failed:', error);
+      return false;
+    }
   }
 
   // Signature Config Management
